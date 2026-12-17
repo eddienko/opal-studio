@@ -1,0 +1,168 @@
+# Builds the pure-Python wheel of Opal Studio and publishes it as a GitHub release.
+#
+# To cut a release (in any fork or in the main repository; nothing here names a repository):
+#   1. set __version__ in opal_studio/__init__.py (the tag must be "v" + that version) and commit it;
+#   2. git tag v0.2.0 && git push origin v0.2.0
+# The workflow builds opal_studio-<version>-py3-none-any.whl, checks that it is a pure wheel with the
+# designed light base and extras, runs the import-isolation test with only the light base installed,
+# and creates the release for the tag with the wheel and a SHA256SUMS file attached. Anyone pins the wheel
+# by its URL and SHA-256 (the release page shows the digest; SHA256SUMS has it too).
+# Never delete the release or replace its files afterwards: a pin on its hash would refuse the new file.
+#
+# Two jobs, so that the one that can write to the repository runs no downloaded code:
+#   build    contents: read. Installs the build tools from tools/build-requirements.lock (hash-locked), builds
+#            the wheel, records its SHA-256 at once and uploads it, and only then installs packages from PyPI
+#            to run the tests. Nothing it does after the upload can change the uploaded wheel.
+#   release  contents: write. Downloads the wheel, checks it against the SHA-256 the build job recorded, and
+#            creates the release with the preinstalled gh CLI. It installs nothing and runs no Python.
+# The build is reproducible: SOURCE_DATE_EPOCH is the tagged commit's time, so building the same tag twice on
+# the same runner image gives the same bytes. A rebuild elsewhere (another umask, so other file modes in the zip)
+# can differ in the hash with identical contents: compare contents, not hashes, when checking by hand.
+#
+# In a fork, GitHub Actions may have to be enabled first (the Actions tab). The owner may also turn on
+# "immutable releases" in the repository's settings so that a published release cannot be altered; that is
+# a setting of the repository, not something this file can or does change.
+name: release-wheel
+
+on:
+  push:
+    tags:
+      - "v*"
+
+# No permission by default; each job asks for what it needs.
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.wheel.outputs.sha256 }}
+      filename: ${{ steps.wheel.outputs.filename }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Third-party actions are pinned by full commit SHA (the comment names the tag the SHA was read from).
+      - name: Check out the tagged commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false     # no token is left in .git/config for the build steps
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: "3.12"
+
+      - name: Install the build tools (hash-locked)
+        run: python -m pip install --require-hashes --no-deps --only-binary :all: -r tools/build-requirements.lock
+
+      - name: Build the wheel
+        run: |
+          SOURCE_DATE_EPOCH="$(git log -1 --format=%ct HEAD)"
+          export SOURCE_DATE_EPOCH
+          python -m build --no-isolation --wheel --outdir dist .
+          ls -l dist
+
+      # The wheel's hash is taken now, before any package from PyPI is installed, and is a step output that
+      # no later step can change. The tag must also be "v" + the package version.
+      - name: Record the wheel's SHA-256 and check the tag
+        id: wheel
+        env:
+          TAG: ${{ github.ref_name }}      # event data goes through env, never into the script text
+        run: |
+          python - <<'PY'
+          import glob, hashlib, os, re, sys
+          tag = os.environ["TAG"]
+          wheels = glob.glob("dist/*.whl")
+          if len(wheels) != 1:
+              sys.exit("expected one wheel, found %s" % wheels)
+          name = os.path.basename(wheels[0])
+          version = re.match(r"opal_studio-([^-]+)-py3-none-any\.whl$", name).group(1)
+          if tag != "v" + version:
+              sys.exit("the tag %r does not match the wheel version %r" % (tag, version))
+          digest = hashlib.sha256(open(wheels[0], "rb").read()).hexdigest()
+          with open(os.environ["GITHUB_OUTPUT"], "a") as out:
+              out.write("sha256=%s\nfilename=%s\n" % (digest, name))
+          print(name, digest)
+          PY
+
+      - name: Upload the wheel
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: wheel
+          path: dist/*.whl
+          if-no-files-found: error
+          retention-days: 7
+
+      # From here on, packages from PyPI are installed and run. They can no longer touch the uploaded wheel.
+      - name: Check that the wheel is pure and declares the light base and extras
+        run: python tools/check_wheel.py dist/*.whl
+
+      - name: Import-isolation test with only the light base installed (Python 3.12)
+        run: |
+          python -m venv light
+          light/bin/python -m pip install dist/*.whl
+          light/bin/python -m pip list
+          # The test imports the code it finds next to it: give it the wheel's own files, not the checkout.
+          mkdir iso && cd iso
+          python -m zipfile -e ../dist/*.whl .
+          mkdir tests && cp ../tests/test_core_light_imports.py tests/
+          ../light/bin/python tests/test_core_light_imports.py
+
+      - name: Import-isolation test with the analysis extra (Python 3.12)
+        run: |
+          python -m venv analysis
+          analysis/bin/python -m pip install "$(ls dist/*.whl)[analysis]"
+          analysis/bin/python -m pip list
+          cd iso
+          ../analysis/bin/python tests/test_core_light_imports.py
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write        # create the release and upload its files; nothing else
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Download the wheel
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: wheel
+          path: dist
+
+      - name: The wheel must be the one the build job recorded
+        env:
+          EXPECTED: ${{ needs.build.outputs.sha256 }}
+          FILENAME: ${{ needs.build.outputs.filename }}
+        run: |
+          test "$(find dist -type f | wc -l)" = "1"
+          test -f "dist/$FILENAME"
+          ACTUAL="$(sha256sum "dist/$FILENAME" | cut -d' ' -f1)"
+          echo "recorded: $EXPECTED"
+          echo "actual:   $ACTUAL"
+          test -n "$EXPECTED"
+          test "$ACTUAL" = "$EXPECTED"
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          sha256sum -- *.whl > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh release create "$TAG" dist/*.whl dist/SHA256SUMS \
+            --repo "$REPO" \
+            --verify-tag \
+            --title "Opal Studio $TAG" \
+            --notes "Pure-Python wheel (py3-none-any) of Opal Studio. The light base installs numpy, Pillow, tifffile, imagecodecs and numcodecs; extras add the rest. SHA-256 sums are in SHA256SUMS."

@@ -1,0 +1,9 @@
+# The tools that build the release wheel in CI (.github/workflows/release-wheel.yml), installed with
+# --require-hashes from tools/build-requirements.lock and used with `python -m build --no-isolation`.
+# Regenerate the lock (CI Python 3.12, Linux x86_64) after changing this file:
+#   uv pip compile tools/build-requirements.in --python-version 3.12 --python-platform x86_64-manylinux_2_39 \
+#       --generate-hashes --only-binary :all: --no-header --no-annotate --default-index https://pypi.org/simple \
+#       -o tools/build-requirements.lock
+build==1.6.1
+setuptools>=68.0
+wheel

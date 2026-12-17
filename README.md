@@ -20,6 +20,10 @@ pip install opal-studio
 opal-studio
 ```
 
+PyPI holds version 0.1.10, where `pip install opal-studio` gives the full application. If a release of 0.2.0 or
+later is published on PyPI, `pip install opal-studio` there gives only the light base (see "Light install"
+below) and the full application is `pip install "opal-studio[all]"`.
+
 ### Install From Source
 
 ```bash
@@ -37,6 +41,40 @@ You can also launch an installed package with:
 ```bash
 opal-studio
 ```
+
+### Light install (scripts and pipelines)
+
+From version 0.2.0 the package's own dependencies are only the **light base**: numpy, Pillow, tifffile,
+imagecodecs, numcodecs and typing-extensions. That is enough to open an image and render it
+(`opal_studio.core`), on Python 3.9 or later (checked on 3.12), with numpy 1.26 or 2.x. Everything else is an extra:
+
+| Extra | Adds | For |
+|---|---|---|
+| `analysis` | scipy, scikit-image, numba, opencv-python-headless | overlays, positivity, masks, pre-processing |
+| `table` | pandas, anndata | the cell table |
+| `project` | zarr, geopandas, shapely, pyarrow | project import and export |
+| `cluster` | scikit-learn, scanpy, phenograph, umap-learn, ... | clustering and phenotyping |
+| `gui`, `tensorflow`, `torch` | the GUI, TensorFlow 2.8 and PyTorch stacks, at the exact tested versions | the application and the segmentation methods |
+| `mcp` | the MCP SDK (Python 3.10 or later) | `opal-studio-mcp` |
+| `all` | `analysis`, `table`, `project`, `gui`, `tensorflow`, `torch` and `cluster` | the full application |
+
+A release wheel (`opal_studio-<version>-py3-none-any.whl`, attached to a GitHub release) installs from its URL:
+
+```bash
+pip install https://<release-url>/opal_studio-<version>-py3-none-any.whl
+pip install "opal-studio[analysis] @ https://<release-url>/opal_studio-<version>-py3-none-any.whl"
+```
+
+The GUI and server installs above (`pip install -r requirements.txt`, then `pip install --no-deps -e .`) are unchanged:
+`requirements.txt` still holds the full pinned stack. The `gui` extra repeats those pins (`tests/test_packaging.py`
+keeps the two equal), so `opal-studio[all]` installs the same versions. The `opal-studio` command (the GUI) needs
+the `gui` extra, or `all`; the light base has no Qt. For the MCP server from a checkout use
+`pip install -e ".[all,mcp]"`.
+
+Release wheels are built and attached to a GitHub release by `.github/workflows/release-wheel.yml` when a tag
+`v<version>` is pushed (`git tag v0.2.0 && git push origin v0.2.0`). In a fork, GitHub Actions may first have to be
+enabled in the Actions tab; the repository owner can also turn on "immutable releases" in the repository settings so
+that a published release cannot be changed. No PyPI release is promised for the light install.
 
 ### Create A Desktop Launcher
 
@@ -479,7 +517,7 @@ the CD3+ cells") and the client calls the tools. It needs Python 3.10 and the `m
 extra:
 
 ```bash
-pip install -e ".[mcp]"        # in a Python 3.10 environment
+pip install -e ".[all,mcp]"    # in a Python 3.10 environment
 opal-studio-mcp                # speaks MCP over stdio
 ```
 

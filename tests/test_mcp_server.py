@@ -1,6 +1,6 @@
 """The MCP server: protocol-only stdout, the vertical slice end to end, laziness.
 
-Needs Python >= 3.10 with the mcp extra (pip install -e ".[mcp]"). Run directly:
+Needs Python >= 3.10 with the mcp extra (pip install -e ".[all,mcp]"). Run directly:
 
     python tests/test_mcp_server.py
 """
