@@ -70,8 +70,8 @@ class UBM:
 
         looser = np.where(sumj == np.amin(sumj))[0][0]
         # knock out the looser and then re-evaluate
-        jmat[looser, :] = np.NaN
-        jmat[:, looser] = np.NaN
+        jmat[looser, :] = np.nan
+        jmat[:, looser] = np.nan
         sumj = np.nansum(jmat, axis=1)
 
         # if only one method sees something then it defintely shouldn't
@@ -301,7 +301,7 @@ class UBM:
 
         methno, size_x, size_y = self._carray.shape
         joint_mask = np.zeros((size_x, size_y), dtype=int)
-        method_mask = np.zeros((size_x, size_y)) + np.NaN
+        method_mask = np.zeros((size_x, size_y)) + np.nan
 
         flatsm, flatsx, flatsy, flatsa = self.get_initial_ub(
             merit, methno, size_x, size_y, nsize
