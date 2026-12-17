@@ -1,0 +1,14 @@
+imagecodecs==2026.11.11
+imageio==2.38.2
+lazy-loader==0.6
+llvmlite==0.50.0
+networkx==3.7
+numba==0.68.1
+numcodecs==0.17.1
+numpy==2.5.5
+packaging==26.4
+pillow==13.0.0
+scikit-image==0.26.0
+scipy==1.18.1
+tifffile==2026.12.12
+typing-extensions==4.16.0
