@@ -121,20 +121,22 @@ torch = [
     "instanseg-torch==0.1.1",
     "torchvf==0.1.4",
 ]
+# Clustering and UMAP (opal_studio.clustering, opal_studio.dimensionality_reduction): installs on its own, on
+# current numpy/scipy. Louvain (compiled, no wheel) and multiplex2brightfield (old numpy/protobuf pins, only used
+# by the GUI preprocess tool) are separate extras; `all` still installs both.
 cluster = [
-    "numpy==1.26.4",
-    "multiplex2brightfield>=0.2.8",
     "scikit-learn==1.6.1",
-    "scanpy==1.10.3",
+    "scanpy>=1.10.3",
     "phenograph==1.5.7",
     "umap-learn==0.5.12",
     "leidenalg==0.10.2",
-    "louvain==0.8.2",
     "seaborn==0.13.2",
     "igraph==0.11.9",
 ]
+louvain = ["louvain==0.8.2"]
+preprocess = ["numpy==1.26.4", "multiplex2brightfield>=0.2.8"]
 mcp = ["mcp[cli]>=2.3,<3; python_version >= '3.10'"]
-all = ["opal-studio[analysis,table,project,gui,tensorflow,torch,cluster]"]
+all = ["opal-studio[analysis,table,project,gui,tensorflow,torch,cluster,louvain,preprocess]"]
 
 [project.scripts]
 opal-studio = "opal_studio.__main__:main"
